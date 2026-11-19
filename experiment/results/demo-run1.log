@@ -1,0 +1,91 @@
+Connected. Publishing 3 sensors every 5 s. Ctrl+C to stop.
+14:37:02  greenhouse-1  temp  38.1 C   moisture  44.6 %  <- spike
+14:37:02  greenhouse-2  temp  24.1 C   moisture  45.1 %
+14:37:02  greenhouse-3  temp  24.2 C   moisture  45.1 %
+14:37:07  greenhouse-1  temp  38.2 C   moisture  44.9 %  <- spike
+14:37:07  greenhouse-2  temp  24.1 C   moisture  44.6 %
+14:37:07  greenhouse-3  temp  24.2 C   moisture  44.8 %
+14:37:12  greenhouse-1  temp  38.1 C   moisture  44.9 %  <- spike
+14:37:12  greenhouse-2  temp  24.1 C   moisture  45.0 %
+14:37:12  greenhouse-3  temp  24.0 C   moisture  44.6 %
+14:37:17  greenhouse-1  temp  38.2 C   moisture  45.4 %  <- spike
+14:37:18  greenhouse-2  temp  23.8 C   moisture  44.6 %
+14:37:18  greenhouse-3  temp  24.1 C   moisture  44.9 %
+14:37:23  greenhouse-1  temp  38.5 C   moisture  45.1 %  <- spike
+14:37:23  greenhouse-2  temp  24.0 C   moisture  44.3 %
+14:37:23  greenhouse-3  temp  24.0 C   moisture  45.1 %
+14:37:28  greenhouse-1  temp  38.4 C   moisture  45.0 %  <- spike
+14:37:28  greenhouse-2  temp  24.0 C   moisture  44.6 %
+14:37:28  greenhouse-3  temp  24.3 C   moisture  45.4 %
+14:37:33  greenhouse-1  temp  38.5 C   moisture  44.6 %  <- spike
+14:37:33  greenhouse-2  temp  23.9 C   moisture  44.9 %
+14:37:33  greenhouse-3  temp  24.4 C   moisture  45.1 %
+14:37:38  greenhouse-1  temp  38.2 C   moisture  45.0 %  <- spike
+14:37:39  greenhouse-2  temp  24.2 C   moisture  44.5 %
+14:37:39  greenhouse-3  temp  24.1 C   moisture  45.2 %
+14:37:44  greenhouse-1  temp  24.1 C   moisture  45.1 %
+14:37:44  greenhouse-2  temp  24.0 C   moisture  44.9 %
+14:37:44  greenhouse-3  temp  24.2 C   moisture  45.6 %
+14:37:49  greenhouse-1  temp  24.4 C   moisture  44.8 %
+14:37:49  greenhouse-2  temp  24.2 C   moisture  45.3 %
+14:37:49  greenhouse-3  temp  24.0 C   moisture  46.0 %
+14:37:54  greenhouse-1  temp  24.4 C   moisture  45.2 %
+14:37:54  greenhouse-2  temp  24.1 C   moisture  45.0 %
+14:37:54  greenhouse-3  temp  24.0 C   moisture  45.9 %
+14:37:59  greenhouse-1  temp  24.6 C   moisture  45.0 %
+14:38:00  greenhouse-2  temp  23.9 C   moisture  44.6 %
+14:38:00  greenhouse-3  temp  23.8 C   moisture  46.2 %
+14:38:05  greenhouse-1  temp  24.9 C   moisture  44.6 %
+14:38:05  greenhouse-2  temp  24.0 C   moisture  44.9 %
+14:38:05  greenhouse-3  temp  24.1 C   moisture  46.4 %
+14:38:10  greenhouse-1  temp  24.6 C   moisture  45.0 %
+14:38:10  greenhouse-2  temp  23.9 C   moisture  44.7 %
+14:38:10  greenhouse-3  temp  24.1 C   moisture  46.5 %
+14:38:15  greenhouse-1  temp  24.6 C   moisture  45.4 %
+14:38:15  greenhouse-2  temp  24.0 C   moisture  45.2 %
+14:38:15  greenhouse-3  temp  24.2 C   moisture  46.9 %
+14:38:20  greenhouse-1  temp  24.5 C   moisture  44.9 %
+14:38:21  greenhouse-2  temp  24.1 C   moisture  45.2 %
+14:38:21  greenhouse-3  temp  24.1 C   moisture  46.4 %
+14:38:26  greenhouse-1  temp  24.5 C   moisture  45.2 %
+14:38:26  greenhouse-2  temp  24.1 C   moisture  45.6 %
+14:38:26  greenhouse-3  temp  23.9 C   moisture  46.0 %
+14:38:31  greenhouse-1  temp  24.8 C   moisture  44.8 %
+14:38:31  greenhouse-2  temp  24.3 C   moisture  45.2 %
+14:38:31  greenhouse-3  temp  23.8 C   moisture  46.2 %
+14:38:36  greenhouse-1  temp  25.0 C   moisture  44.8 %
+14:38:36  greenhouse-2  temp  24.0 C   moisture  45.6 %
+14:38:36  greenhouse-3  temp  23.6 C   moisture  46.3 %
+14:38:41  greenhouse-1  temp  24.8 C   moisture  45.1 %
+14:38:41  greenhouse-2  temp  24.0 C   moisture  45.3 %
+14:38:42  greenhouse-3  temp  23.4 C   moisture  46.5 %
+14:38:47  greenhouse-1  temp  24.9 C   moisture  44.6 %
+14:38:47  greenhouse-2  temp  24.0 C   moisture  45.1 %
+14:38:47  greenhouse-3  temp  23.6 C   moisture  46.4 %
+14:38:52  greenhouse-1  temp  25.0 C   moisture  45.0 %
+14:38:52  greenhouse-2  temp  24.1 C   moisture  45.1 %
+14:38:52  greenhouse-3  temp  23.9 C   moisture  46.1 %
+14:38:57  greenhouse-1  temp  24.7 C   moisture  44.5 %
+14:38:57  greenhouse-2  temp  24.2 C   moisture  44.9 %
+14:38:57  greenhouse-3  temp  24.0 C   moisture  46.6 %
+14:39:02  greenhouse-1  temp  24.7 C   moisture  44.4 %
+14:39:03  greenhouse-2  temp  24.0 C   moisture  44.6 %
+14:39:03  greenhouse-3  temp  24.2 C   moisture  46.3 %
+14:39:08  greenhouse-1  temp  24.6 C   moisture  44.8 %
+14:39:08  greenhouse-2  temp  23.8 C   moisture  44.2 %
+14:39:08  greenhouse-3  temp  24.1 C   moisture  46.6 %
+14:39:13  greenhouse-1  temp  24.5 C   moisture  44.8 %
+14:39:13  greenhouse-2  temp  24.0 C   moisture  44.1 %
+14:39:13  greenhouse-3  temp  24.1 C   moisture  46.9 %
+14:39:18  greenhouse-1  temp  24.4 C   moisture  44.5 %
+14:39:18  greenhouse-2  temp  24.3 C   moisture  43.8 %
+14:39:18  greenhouse-3  temp  24.3 C   moisture  46.5 %
+14:39:23  greenhouse-1  temp  24.5 C   moisture  44.4 %
+14:39:24  greenhouse-2  temp  24.3 C   moisture  43.7 %
+14:39:24  greenhouse-3  temp  24.1 C   moisture  46.8 %
+14:39:29  greenhouse-1  temp  24.5 C   moisture  44.0 %
+14:39:29  greenhouse-2  temp  24.0 C   moisture  43.4 %
+14:39:29  greenhouse-3  temp  24.2 C   moisture  46.7 %
+14:39:34  greenhouse-1  temp  24.2 C   moisture  44.3 %
+14:39:34  greenhouse-2  temp  24.2 C   moisture  43.5 %
+14:39:34  greenhouse-3  temp  24.3 C   moisture  46.4 %
