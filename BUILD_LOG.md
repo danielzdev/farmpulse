@@ -47,6 +47,9 @@ repository root on a Mac with the AWS CLI signed in.
 | 15 | 2026-11-19 | Alert demo: pushed greenhouse-1 to about 38 °C for 30 s | `.venv/bin/python simulator/simulator.py --spike greenhouse-1` | Dashboard turned red. Emails "FarmPulse alert: greenhouse-1 out of safe range" (2:16 PM) and "FarmPulse: greenhouse-1 back to normal" (2:17 PM) |
 | 16 | 2026-11-19 | Screenshots for the report and slides, plus `demo-backup.png` (dashboard in ALERT and both emails) for the slides in case the live demo fails | `report/screenshots/` | Done. Billing and teardown screenshots come after the demo |
 | 17 | 2026-11-19 | Report filled with the results and recompiled | `cd report && tectonic FarmPulse_Report.tex` | 21 pages. Cost table and team AI review sentence still open |
+| 18 | 2026-11-19 | Three full demo runs in a row, screen recorded. Each run is 30 rounds of 3 sensors with greenhouse-1 too hot for the first 40 s | `.venv/bin/python simulator/simulator.py --count 30 --spike greenhouse-1 --spike-seconds 40` | All 3 runs: dashboard ALERT, then OK. 6 emails (alert and back to normal per run). Logs in `experiment/results/demo-run*.log` |
+| 19 | 2026-11-19 | Measured what each run used (Lambda REPORT lines, CloudWatch metrics) and priced it at us-east-2 list prices | `.venv/bin/python experiment/demo_cost.py --run N --start <ms> --end <ms>` | See Cost below. `experiment/results/demo_costs.csv` |
+| 20 | 2026-11-19 | Report: cost tables, abstract, new section 3.7 on the demo runs | `cd report && tectonic FarmPulse_Report.tex` | 23 pages. Billing figure is filled in Nov 20 by a one-time routine |
 
 ## Results
 
@@ -63,9 +66,23 @@ repository root on a Mac with the AWS CLI signed in.
 
 The hypothesis held. 1024 MB cut p50 by about 30 % and p95 by about 24 %. The function's own run time fell from about 72 ms to about 13 ms, and each call costs about 1.9 times as much compute (about 0.34 instead of 0.18 USD per million readings).
 
+## Cost (list prices, before the free tier)
+
+| Demo run | Readings | Dashboard requests | Emails | USD |
+|---|---|---|---|---|
+| 1 | 90 | 31 | 2 | 0.000398 |
+| 2 | 90 | 31 | 2 | 0.000398 |
+| 3 | 90 | 31 | 2 | 0.000403 |
+| **Average** | 90 | 31 | 2 | **0.000400** |
+
+Whole project through Nov 19 (testing, experiment, 3 demo runs, 4779 readings): about **0.0163 USD**. DynamoDB 0.0061, IoT Core 0.0048, Lambda 0.0022, IoT rule 0.0014, CloudWatch Logs 0.0014, SNS 0.0002, API Gateway 0.0002, S3 under 0.0001.
+
+Screen recordings: `~/OpenBot/Shared/Transfers/cs446-farmpulse/recordings/` (not in the repo, about 40 MB each).
+
 ## Still to do
 
-- After the demo on Dec 9: run `infra/teardown.sh`, then take the teardown and billing screenshots and fill in the cost table.
+- Nov 20: billing screenshot and actual total (one-time routine).
+- After the demo on Dec 9 (reminder Dec 10, 9 AM): run `infra/teardown.sh` and take the teardown screenshot.
 - Each of us adds what we reviewed or changed to the AI use disclosure.
 
 ## Links (while deployed)
