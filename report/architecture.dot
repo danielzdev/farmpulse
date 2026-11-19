@@ -1,0 +1,50 @@
+digraph FarmPulse {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=12, nodesep=0.35, ranksep=0.45, pad=0.3, bgcolor="white", newrank=true];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#2e5e3a", fillcolor="#eef6ee", penwidth=1.3, margin="0.16,0.10"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444", penwidth=1.2];
+
+  subgraph cluster_farm {
+    label="Farm"; style="rounded,dashed"; color="#888888"; fontcolor="#444444";
+    sim     [label="Sensor simulator\n(Python, 3 sensors)\ntemperature + soil moisture", fillcolor="#fff7e0", color="#a07a00"];
+    browser [label="Farmer's\nweb browser", fillcolor="#fff7e0", color="#a07a00"];
+  }
+
+  subgraph cluster_aws {
+    label="AWS us-east-2  (one CloudFormation stack)"; style="rounded"; color="#2e5e3a"; fontcolor="#2e5e3a";
+    iot    [label="AWS IoT Core\nMQTT broker"];
+    rule   [label="IoT rule\nadds broker time"];
+    ingest [label="Ingest Lambda\nstore + check\nsafe ranges"];
+    s3     [label="Amazon S3\nstatic dashboard"];
+    api    [label="API Gateway\nHTTP API\nGET /readings"];
+    query  [label="Query Lambda\nrecent readings"];
+    readings [label="DynamoDB\nreadings\n(sensorId, ts,\nTTL 7 days)", shape=cylinder, style="filled"];
+    state  [label="DynamoDB\nsensor state\n(last status)", shape=cylinder, style="filled"];
+    sns    [label="Amazon SNS\nalert topic"];
+  }
+
+  inbox [label="Farmer's\nemail inbox", fillcolor="#fff7e0", color="#a07a00"];
+
+  { rank=same; sim; browser; }
+  { rank=same; iot; s3; }
+  { rank=same; rule; api; }
+  { rank=same; ingest; query; }
+  { rank=same; sns; readings; state; }
+
+  // write path
+  sim -> iot [label="MQTT over TLS,\nX.509 cert, every 5 s"];
+  iot -> rule;
+  rule -> ingest [label="one call\nper reading"];
+  ingest -> readings [label="put reading"];
+  ingest -> state [label="update status"];
+  ingest -> sns [label="alert only when\nstatus changes"];
+  sns -> inbox [label="alert email"];
+
+  // read path
+  browser -> s3 [label="load page"];
+  s3 -> api [label="page polls\nevery 5 s", style=dashed];
+  api -> query;
+  query -> readings [label="last N minutes"];
+  query -> state [label="list sensors"];
+
+  sns -> readings -> state [style=invis];
+}
