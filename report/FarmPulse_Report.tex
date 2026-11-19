@@ -1,0 +1,289 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{needspace}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{screenshots/}}
+\captionsetup{font=small,labelsep=period}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+% Gray placeholder: a measured number or a screenshot that comes after the build.
+% Replace every \fillin{...} before submitting.
+\newcommand{\fillin}[1]{\textcolor{gray}{\textit{[#1]}}}
+
+% Screenshot figure: shows a box until screenshots/<file> exists.
+\newcommand{\labfig}[3]{%
+\begin{figure}[H]
+  \centering
+  \IfFileExists{screenshots/#1}{%
+    \includegraphics[width=0.9\textwidth]{screenshots/#1}%
+  }{%
+    \fbox{\parbox[c][1.6in][c]{0.85\textwidth}{\centering\textcolor{gray}{\texttt{screenshots/\detokenize{#1}}\\ screenshot goes here}}}%
+  }
+  \caption{#2}
+  \label{#3}
+\end{figure}}
+
+% Architecture diagram: full text width.
+\newcommand{\archfig}[3]{\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{screenshots/#1}\caption{#2}\label{#3}\end{figure}}
+
+\lstset{basicstyle=\ttfamily\footnotesize, breaklines=true, frame=single, columns=fullflexible}
+
+\title{FarmPulse\\[4pt]Real-Time Greenhouse Monitoring on AWS\\[4pt]\large Final Project Report}
+\author{Group 10 \\ Amanda Chaaban, Daniel Zapata, Erika Villalobos \\ CS 446 Cloud Computing \\ Professor Reza Ramezan \\ Fall 2026}
+\date{December 14, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+FarmPulse gives greenhouse operators and small-farm owners a live view of their growing conditions and warns them the moment something goes wrong. Simulated sensors publish temperature and soil-moisture readings every five seconds to AWS IoT Core. A Lambda function stores each reading in DynamoDB, checks it against the farmer's safe ranges, and sends an email alert through Amazon SNS when a sensor leaves its range. A dashboard hosted on Amazon S3 reads the latest readings through API Gateway and redraws live charts. Every part is serverless and pay-per-use, and the whole project cost us \fillin{\$} in AWS charges. Our experiment tested whether giving the function that saves each reading more memory makes it faster, and found that raising its memory from 128 MB to 1024 MB lowered p50 from 107 ms to 75 ms and p95 from 156 ms to 118 ms over three runs of 500 readings each. Everything was deployed with one CloudFormation stack and torn down with one script after the demo.
+\end{abstract}
+
+\newpage
+{\small\tableofcontents}
+\newpage
+
+% =====================================================================
+\section{Introduction}
+\subsection{The problem}
+A greenhouse can lose a whole crop in a few hours if the heater fails on a cold night or an irrigation line clogs on a hot day. When that happens, the farm loses more than the plants. It loses everything already spent to grow them, from the upfront cost of the greenhouse, sensors, and seed to the ongoing operating costs, the hours of staff time, and the yield it was counting on. Commercial farms guard against this with monitoring systems and staff on site, but those are expensive twice, once in the upfront cost of the equipment and software, and again in the ongoing cost of subscriptions, maintenance, and the people who watch the readings. Hobby growers and small farms usually cannot afford either. They check on their plants when they can, so a problem that starts at night or while they are away often goes unnoticed until the damage is done.
+
+\subsection{What FarmPulse does}
+FarmPulse watches the greenhouse so the farmer does not have to. Each sensor sends its temperature and soil moisture every five seconds. FarmPulse stores every reading, shows each sensor on a live dashboard that redraws every five seconds, and emails the farmer the moment a value leaves its safe range, then once more when it is back to normal. Because the farmer hears about a failure within seconds instead of hours, they can fix it while it is still a small, cheap problem, before it costs them the crop. FarmPulse runs only on serverless, pay-per-use AWS services, so nothing bills while it is idle and the same design scales from one greenhouse to many without new servers. For this project the sensors are a Python script that behaves like three real sensors, and it can push one sensor out of range on purpose for the demo.
+
+\subsection{Who it is for}
+FarmPulse is for hobby greenhouses and small farms that cannot afford commercial monitoring or keep someone on site all day. It does not remove their upfront costs, since they still buy their sensors and repair what breaks. What it does is protect the money they have already put into each crop, by giving them the same early warning that commercial farms pay for, without the commercial price or a person on site. That helps small farms compete on more equal terms, and it is why FarmPulse is worth paying for, since a few dollars a month is small next to the cost of losing a single crop.
+
+% =====================================================================
+\clearpage
+\section{System Design}
+
+\subsection{Architecture}
+Figure~\ref{fig:architecture} shows how a reading travels through FarmPulse. On the write path, the simulator publishes each reading over MQTT to AWS IoT Core. An IoT rule adds the time the broker received it and calls the ingest Lambda, the function that saves and checks each reading. It saves the reading in the readings table, updates the sensor's last status in the sensor-state table, and publishes to an SNS topic only when that status changes. On the read path, the farmer's browser loads the dashboard page from S3. The page calls the API Gateway endpoint every five seconds, and the query Lambda behind it returns each sensor's status and its readings from the last few minutes.
+
+\archfig{architecture.png}{FarmPulse architecture. The left column is the write path, from the sensor to storage and alerts. The right column is the read path, from the browser to the same tables. The two paths share only the DynamoDB tables, so a busy dashboard never slows down storing readings, and the whole system is one CloudFormation stack in us-east-2.}{fig:architecture}
+
+\needspace{0.5\textheight}
+\subsection{Why each AWS service}
+Table~\ref{tab:services} gives the job of each service and why we chose it.
+
+{\small
+\renewcommand{\arraystretch}{1.3}
+\begin{xltabular}{\textwidth}{|>{\raggedright\arraybackslash}p{2.8cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+\caption{The AWS services in FarmPulse, the job each one does, and why we chose it.}\label{tab:services}\\
+\hline
+\textbf{Service} & \textbf{Job in FarmPulse} & \textbf{Why we chose it} \\ \hline
+\endhead
+AWS IoT Core & Receives every reading from the sensors over MQTT. & Built for many small messages from devices. Each device signs in with its own certificate, and we pay per message with no server to run. \\ \hline
+IoT rule & Picks out FarmPulse messages, adds the broker's receive time, and calls the ingest Lambda. & Connects IoT Core to Lambda with one SQL statement and no code of our own. \\ \hline
+Ingest Lambda & Stores each reading, checks the safe ranges, and sends alerts on a change. & Runs only when a reading arrives and scales with the number of sensors. It costs nothing between readings. \\ \hline
+Amazon DynamoDB & Two tables, one for every reading and one for each sensor's last status. & Fast writes at any rate, a key that fits our one query, TTL that deletes old readings for free, and on-demand billing. \\ \hline
+Amazon SNS & Emails the farmer when a sensor goes out of range or comes back. & One publish call reaches every subscriber, and email or SMS can be added without changing code. \\ \hline
+API Gateway (HTTP API) & Gives the dashboard one public endpoint, GET /readings, with CORS. & Cheaper and simpler than a REST API, and it calls Lambda directly. \\ \hline
+Query Lambda & Returns each sensor's status and recent readings as JSON. & Only runs while someone has the dashboard open. \\ \hline
+Amazon S3 & Hosts the dashboard page (HTML and JavaScript). & Static hosting costs a few cents and needs no server. \\ \hline
+AWS CloudFormation & Creates and deletes every resource as one stack. & One command builds the system, and one command removes it, so nothing is forgotten in teardown. \\ \hline
+\end{xltabular}
+}
+
+\needspace{0.3\textheight}
+\subsection{Data model}
+The readings table uses the sensor ID as its partition key and the reading's time in milliseconds as its sort key. The dashboard only asks one question, ``give me sensor X's readings since time T,'' and this key answers it with a single query that reads only the rows it needs, with no scan. Each reading also stores an \texttt{expiresAt} time seven days ahead, and DynamoDB's time to live (TTL) deletes it after that at no cost, so the table does not grow forever. The sensor-state table has one small row per sensor with its last status (OK or ALERT) and its latest values. The ingest Lambda reads the old status and writes the new one in one update, and it sends an alert only when the two differ. This way the farmer gets one email when a problem starts, not one every five seconds.
+
+\subsection{Security and permissions}
+Every part gets only the access it needs. The simulator signs in to IoT Core with an X.509 device certificate, and its IoT policy only lets it connect and publish to topics under \texttt{farmpulse/sensors/}. The ingest Lambda's role can only add items to the readings table, update the sensor-state table, publish to the FarmPulse topic, and write its own logs. The query Lambda's role can only read the two tables. No access keys are stored in code, in the dashboard, or in the repository. The certificate files stay on the simulator's machine and are listed in \texttt{.gitignore}. The dashboard bucket only allows public reading of the page itself, and the API only returns readings, so nobody can change data through it. A real product would also put a sign-in in front of the dashboard, which we left out because the demo has no real farm data.
+
+\needspace{0.45\textheight}
+\subsection{Cost}
+The cost in this section is what FarmPulse cost our team in AWS charges to build, test, demo, and measure it. It does not include anything a farm would pay, such as sensors or staff, or what a farmer would pay to run FarmPulse. Table~\ref{tab:cost} breaks our AWS charges down by service, Figure~\ref{fig:budget} shows the budget alert that guarded the project, and Figure~\ref{fig:billing} shows the final bill.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|l|>{\raggedright\arraybackslash}X|r|}
+\hline
+\textbf{Service} & \textbf{What we used it for} & \textbf{Cost (USD)} \\ \hline
+IoT Core & Readings sent during testing, the demo, and the experiment & \fillin{\$} \\ \hline
+IoT rule & One run per reading & \fillin{\$} \\ \hline
+Lambda & One call per reading and per dashboard refresh & \fillin{\$} \\ \hline
+DynamoDB & Storing and reading the readings & \fillin{\$} \\ \hline
+SNS & Alert emails & \fillin{\$} \\ \hline
+API Gateway & Dashboard requests & \fillin{\$} \\ \hline
+S3 & The dashboard page and the Lambda code packages & \fillin{\$} \\ \hline
+CloudWatch Logs & Function logs, used to measure the experiment & \fillin{\$} \\ \hline
+\textbf{Total} & & \fillin{\$} \\ \hline
+\end{tabularx}
+\caption{Our AWS charges for the whole project, by service, from the Billing console. Nothing in FarmPulse bills by the hour, so the total grew only with the readings we sent.}
+\label{tab:cost}
+\end{table}
+
+\begin{figure}[H]
+\begin{minipage}[t]{0.48\textwidth}\centering
+\IfFileExists{screenshots/budget.png}{\includegraphics[width=\textwidth]{screenshots/budget.png}}{\fbox{\parbox[c][1.6in][c]{0.93\textwidth}{\centering\textcolor{gray}{\texttt{screenshots/budget.png}\\ screenshot goes here}}}}
+\captionof{figure}{The AWS budget for the project and its alert thresholds. It sends an email when spending reaches each threshold. It does not stop billing, so it is a warning, and the teardown script is what actually stops the costs.}\label{fig:budget}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}\centering
+\IfFileExists{screenshots/billing.png}{\includegraphics[width=\textwidth]{screenshots/billing.png}}{\fbox{\parbox[c][1.6in][c]{0.93\textwidth}{\centering\textcolor{gray}{\texttt{screenshots/billing.png}\\ screenshot goes here}}}}
+\captionof{figure}{The Billing console after the project, showing the actual total of \fillin{\$}. Nothing in FarmPulse bills by the hour, so the cost came only from the readings sent during testing, the demo, and the experiment.}\label{fig:billing}
+\end{minipage}
+\end{figure}
+
+% =====================================================================
+\clearpage
+\section{Build and Deploy}
+Each step below matches a part of the code repository, and the README gives the exact commands.
+
+\subsection{Deploy the stack}
+\texttt{infra/deploy.sh} packages both Lambda functions, deploys the CloudFormation template in us-east-2, and uploads the dashboard to S3. CloudFormation creates the two tables, both functions with their roles, the IoT rule and policy, the SNS topic, the HTTP API, and the dashboard bucket.
+\labfig{step1-stack.png}{The FarmPulse stack in CREATE\_COMPLETE with its outputs, including the dashboard URL and the API URL. Every resource in the project belongs to this one stack, which is what makes the teardown a single command.}{fig:stack}
+
+\subsection{Register the sensor device}
+The deploy script creates an X.509 certificate for the simulator, attaches the FarmPulse IoT policy to it, and attaches it to the \texttt{farmpulse-simulator} thing in IoT Core.
+\labfig{step2-iot-thing.png}{The farmpulse-simulator thing in IoT Core with its active certificate and the FarmPulse policy attached. Without this certificate IoT Core refuses the connection, so only our simulator can publish readings.}{fig:iot-thing}
+
+\subsection{Run the sensor simulator}
+\texttt{simulator/simulator.py} acts as three sensors. Every five seconds each one publishes its temperature and soil moisture to \texttt{farmpulse/sensors/<sensorId>}. The values drift slowly the way real readings do.
+\labfig{step3-simulator.png}{The simulator publishing one reading per sensor every five seconds. Each line shows the sensor, its temperature, and its soil moisture.}{fig:simulator}
+\labfig{step3-iot-rule.png}{The farmpulse\_ingest IoT rule. It selects every reading on farmpulse/sensors/+, adds the time IoT Core received it as brokerTs, and sends it to the ingest Lambda.}{fig:iot-rule}
+
+\needspace{0.4\textheight}
+\subsection{Store each reading}
+The IoT rule calls the ingest Lambda for every reading. The function saves it in the readings table, updates the sensor-state table, and writes one log line with its timestamps, which the experiment uses later.
+\labfig{step4-dynamodb.png}{Readings stored in the readings table, each with its sensorId, its time in milliseconds, its values, its status, and the expiresAt time that TTL uses to delete it after seven days.}{fig:dynamodb}
+\labfig{step4-lambda-logs.png}{The ingest Lambda's log lines in CloudWatch, one per reading, with the time the broker received the reading and the time the function finished storing it.}{fig:lambda-logs}
+
+\needspace{0.35\textheight}
+\subsection{Alert when a value leaves its safe range}
+To test the alerts, the simulator pushes one sensor's temperature above its safe range. The ingest Lambda sees the status change from OK to ALERT and publishes one message to the SNS topic, which emails the farmer. When the simulator brings the temperature back down, the farmer gets one ``back to normal'' email.
+\labfig{step5-alert-email.png}{The alert email from SNS, naming the sensor and the value that left its safe range. A ``back to normal'' email followed a minute later when the spike ended. Only one alert arrived even though the sensor stayed out of range for several readings, because the alert is sent on the change of status, not on every reading.}{fig:alert}
+
+\subsection{Live dashboard}
+The dashboard page on S3 calls \texttt{GET /readings?minutes=15} every five seconds and redraws one chart per sensor, with the safe range drawn as lines and a status badge that turns red during an alert.
+\labfig{step6-dashboard.png}{The live dashboard hosted on S3, with one chart per sensor redrawing every five seconds. The sensor pushed out of range shows a red ALERT badge.}{fig:dashboard}
+\labfig{step6-api.png}{The API Gateway endpoint returning the safe ranges and each sensor's status and recent readings as JSON. This is all the dashboard needs to draw its charts.}{fig:api}
+
+% =====================================================================
+\clearpage
+\section{Experiment}
+
+\subsection{Question and hypothesis}
+\textbf{Question.} Does the ingest Lambda, the function that saves and checks each reading, get faster with more memory?
+
+\textbf{Hypothesis.} Raising the memory of the ingest Lambda, the function that saves each reading, from 128 MB to 1024 MB lowers the time from a reading reaching IoT Core to it being saved, at both p50 and p95.
+
+\textbf{Prediction.} Lambda gives a function CPU power in proportion to its memory \cite{lambdamem}, so a 1024 MB function gets about eight times the CPU of a 128 MB one. We expect p50 to drop only a little, because most of a warm call is spent waiting on DynamoDB over the network, which more CPU does not speed up. We expect p95 to drop much more, because the slowest readings are the ones that land on a new execution environment, and starting Python and loading the AWS SDK is CPU work that a bigger function finishes faster.
+
+\subsection{Method}
+\begin{itemize}[nosep]
+\item \textbf{What we compared.} We ran the ingest Lambda at 128 MB and at 1024 MB, with the same code.
+\item \textbf{What we kept the same.} Every run used 500 readings from 5 simulated sensors at 10 readings per second, the same payload size, the same region (us-east-2), the same tables, and the same machine running the load script.
+\item \textbf{What we measured.} For each reading, we measured the time from the IoT rule's broker timestamp to the moment the reading was saved and the sensor's status updated. Both times come from AWS clocks, so the clock of the laptop running the simulator does not affect the result. The function writes both times in one log line, and the script collects them from CloudWatch Logs.
+\item \textbf{Runs.} We did three runs for each setting, six in total, in alternating order (128, 1024, 128, 1024, 128, 1024) so that a slow period in AWS does not hit only one setting. Before each run the script changes the function's configuration, which makes Lambda start fresh execution environments, so every run begins the same way, with cold starts included.
+\item \textbf{How p50 and p95 were computed.} For each run, we sorted the readings' latencies and used the nearest-rank method, so p50 is the value at position $\lceil 0.50 \times n \rceil$ and p95 the value at position $\lceil 0.95 \times n \rceil$. We also computed p50 and p95 over all three runs of each setting together.
+\end{itemize}
+
+\labfig{exp-run.png}{The experiment script during one run. It sets the memory size, sends 500 readings, waits for every log line, and prints the run's p50 and p95.}{fig:exp-run}
+
+\subsection{Results}
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|r|r|r|}
+\hline
+\textbf{Memory} & \textbf{Run} & \textbf{Readings} & \textbf{p50 (ms)} & \textbf{p95 (ms)} \\ \hline
+128 MB & 1 & 500 & 108 & 146 \\ \hline
+128 MB & 2 & 500 & 107 & 158 \\ \hline
+128 MB & 3 & 500 & 105 & 145 \\ \hline
+1024 MB & 1 & 500 & 74 & 113 \\ \hline
+1024 MB & 2 & 500 & 75 & 114 \\ \hline
+1024 MB & 3 & 500 & 78 & 119 \\ \hline
+\textbf{128 MB, all runs} & & \textbf{1500} & \textbf{107} & \textbf{156} \\ \hline
+\textbf{1024 MB, all runs} & & \textbf{1500} & \textbf{75} & \textbf{118} \\ \hline
+\end{tabular}
+\caption{p50 and p95 latency, from the broker receiving a reading to the reading being stored and checked, for each run and each memory size. The 1024 MB setting was faster in every run, at both p50 and p95.}
+\label{tab:results}
+\end{table}
+
+\labfig{exp-chart.png}{p50 and p95 for each memory size across the three runs. Every 1024 MB bar is lower than every 128 MB bar, and the three runs of each size are close to each other, so the difference is not caused by one unusual run.}{fig:exp-chart}
+
+\needspace{0.25\textheight}
+\subsection{Interpretation}
+The hypothesis held at both percentiles. Over all three runs, 1024 MB lowered p50 from 107 ms to 75 ms, about 30 percent, and p95 from 156 ms to 118 ms, about 24 percent. The runs agreed closely. The three p50 values of each size were within 4 ms of each other, and the three p95 values within 13 ms.
+
+Our prediction was only partly right. We expected p50 to change little, because we thought a warm call mostly waits on DynamoDB. Instead, the function's own run time in its CloudWatch REPORT lines fell from about 72 ms to about 13 ms on average, so at 128 MB most of a warm call was CPU work inside the function rather than waiting on the network. That is why p50 dropped even more than p95.
+
+Cold starts also behaved differently than we expected. Each run started 10 new execution environments at 128 MB and 6 or 7 at 1024 MB, likely because faster calls let each environment handle more readings. Setting up an environment took about 500 ms at both sizes, so more memory did not shorten the setup itself. Readings that waited for a new environment still finished faster at 1024 MB, in about 760 ms instead of about 1260 ms, because the first call after the setup ran faster. These readings were only about 2 percent of each run, so they sit above p95 and show up in the slowest readings, 1406 ms at 128 MB against 858 ms at 1024 MB, rather than in p95.
+
+The faster setting costs more per call. At 1024 MB each call is billed for about 20 ms at eight times the memory, against about 86 ms at 128 MB, so the compute part of each call costs about 1.9 times as much. At Lambda's price per GB-second \cite{pricing}, that is about 0.34 USD per million readings instead of about 0.18 USD, plus the same request charge at both sizes. For one farm with three sensors, about 1.6 million readings a month, the difference is about 25 cents a month. In return, each reading is saved about 30 ms sooner, which a farmer would not notice on a dashboard that refreshes every five seconds. For FarmPulse, 128 MB is fast enough, and we would choose 1024 MB only for a much larger load where the shorter calls and fewer cold starts matter.
+
+\subsection{Limits of the experiment}
+Each run had 500 readings, so each run's p95 sits among its slowest 25 readings, and a few slow calls can move it. The IoT rule calls Lambda asynchronously, so part of the measured time is AWS's internal queue, which memory does not change and which we cannot see on its own. Our timestamps start at the broker, so the time between the sensor and IoT Core is not included. We also sized the experiment to fit our budget, since our AWS credits are limited, so we used 500 readings per run, three runs per setting, and only two memory sizes. With more credits, we would send more readings per run, run each setting more than three times, and test sizes in between, such as 512 MB, to be more confident in a small difference.
+
+% =====================================================================
+\clearpage
+\section{Changes from the Proposal}
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Proposal said} & \textbf{What we built} & \textbf{Why it changed} \\ \hline
+Lambda publishes to SNS when a value is out of range. & Lambda publishes only when a sensor's status changes, from OK to ALERT or back. & A sensor that stays out of range would otherwise send an email every five seconds. One email when it starts and one when it ends is what a farmer needs. \\ \hline
+One DynamoDB table for the readings. & Two tables, one for the readings and one with a row for each sensor and its last status. & The alert change above needs each sensor's last status, and the dashboard uses the same table to list the sensors without scanning every reading. \\ \hline
+An email or text alert. & Email alerts. & Sending SMS from AWS in the United States needs a registered sending number, which takes time to approve. SNS can add SMS later without code changes. \\ \hline
+Not stated how the system would be deployed. & One CloudFormation stack, with a deploy script and a teardown script. & Building and removing everything with one command keeps the cost low and makes the teardown complete and easy to prove. \\ \hline
+\end{tabularx}
+\caption{Differences between the approved proposal and the final system. The services, the data flow, and the dashboard are the same as proposed.}
+\label{tab:changes}
+\end{table}
+
+% =====================================================================
+\needspace{0.45\textheight}
+\section{Teardown}
+\texttt{infra/teardown.sh} removes everything FarmPulse created. IoT Core will not delete a certificate that is still in use, so the script first detaches the certificate from the thing and from the policy, deactivates it, and deletes it. CloudFormation cannot delete a bucket that still holds files, so the script empties the dashboard bucket next. Then it deletes the stack, which removes the tables, both functions and their roles and log groups, the IoT rule, policy and thing, the SNS topic, the API, and the bucket. Last, it deletes the bucket that held the Lambda code packages and runs the proof commands shown in Figure~\ref{fig:teardown}.
+\labfig{teardown.png}{The teardown script and the proof commands, run in us-east-2. The stack no longer exists, and the lists of FarmPulse functions, tables, buckets, IoT things, and certificates are all empty, so nothing is left to bill.}{fig:teardown}
+
+% =====================================================================
+\section{Code Repository}
+The code is at \url{https://github.com/danielzdev/farmpulse}.
+
+\needspace{0.45\textheight}
+\section{Conclusion}
+We built FarmPulse, a serverless system that stores greenhouse readings, shows them on a live dashboard, and emails the farmer when something goes wrong, on IoT Core, Lambda, DynamoDB, SNS, API Gateway, and S3. Because every part is pay-per-use, it costs almost nothing while idle and one command removes it. Our experiment showed that raising the ingest Lambda's memory from 128 MB to 1024 MB saved each reading about 30 percent faster at p50 and about 24 percent faster at p95, although at a farm's load the smaller size is already fast enough. The project brought together what we practiced in the labs, such as least-privilege roles, choosing a Lambda memory size with measurements instead of guesses, and tearing everything down when we were done. The hardest part was measuring latency fairly. The clock of the laptop running the simulator is not in sync with AWS, so we had the IoT rule stamp each reading with the time IoT Core received it and had the function log the time it finished, which put both ends of every measurement on AWS clocks. With more time, we would connect real sensors, such as a small board with a temperature and soil-moisture probe, using the same certificate and topic. We would also let each farmer set their own safe ranges from the dashboard, add text message alerts, and put a sign-in in front of the dashboard so that each farm only sees its own greenhouses.
+
+% =====================================================================
+\clearpage
+\begin{thebibliography}{9}
+\bibitem{iotrules} Amazon Web Services. Rules for AWS IoT. AWS IoT Core Developer Guide. \url{https://docs.aws.amazon.com/iot/latest/developerguide/iot-rules.html}.
+\bibitem{iotcerts} Amazon Web Services. X.509 client certificates. AWS IoT Core Developer Guide. \url{https://docs.aws.amazon.com/iot/latest/developerguide/x509-client-certs.html}.
+\bibitem{ddbttl} Amazon Web Services. Using time to live (TTL) in DynamoDB. Amazon DynamoDB Developer Guide. \url{https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html}.
+\bibitem{lambdamem} Amazon Web Services. Configure Lambda function memory. AWS Lambda Developer Guide. \url{https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html}.
+\bibitem{sns} Amazon Web Services. What is Amazon SNS? Amazon SNS Developer Guide. \url{https://docs.aws.amazon.com/sns/latest/dg/welcome.html}.
+\bibitem{httpapi} Amazon Web Services. HTTP APIs. Amazon API Gateway Developer Guide. \url{https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api.html}.
+\bibitem{s3web} Amazon Web Services. Hosting a static website using Amazon S3. Amazon S3 User Guide. \url{https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteHosting.html}.
+\bibitem{cfn} Amazon Web Services. What is AWS CloudFormation? AWS CloudFormation User Guide. \url{https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/Welcome.html}.
+\bibitem{pricing} Amazon Web Services. Pricing pages for AWS IoT Core, AWS Lambda, Amazon DynamoDB, Amazon SNS, Amazon API Gateway, and Amazon S3. \url{https://aws.amazon.com/pricing/}.
+\end{thebibliography}
+
+\section*{AI Use Disclosure}
+Professor Ramezan allowed our team to use AI for this project by email on November 19, 2026.
+
+We used Claude (Anthropic) through the OpenBot desktop app. We gave it the project proposal, the project requirements, and our earlier lab reports, and asked it to build the whole project, including the code, the AWS deployment, the experiment, the README, and this report, following the rubric and the format of our lab reports.
+
+We kept the code in the repository, the CloudFormation template and scripts, the architecture diagram, the experiment scripts, the README, and the first draft of this report.
+
+\fillin{What each of us reviewed or changed ourselves, for example running the demo end to end, checking the experiment numbers against the raw results, and editing the report.}
+
+\end{document}

@@ -1,0 +1,250 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: FarmPulse, serverless greenhouse monitoring (CS 446 final project)
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Email address that receives sensor alerts
+  CodeBucket:
+    Type: String
+    Description: S3 bucket that holds the Lambda zip files (made by deploy.sh)
+  IngestCodeKey:
+    Type: String
+  QueryCodeKey:
+    Type: String
+  IngestMemory:
+    Type: Number
+    Default: 128
+    Description: Memory (MB) of the ingest Lambda; the experiment changes this
+  TempMin: {Type: Number, Default: 15}
+  TempMax: {Type: Number, Default: 32}
+  MoistureMin: {Type: Number, Default: 30}
+  MoistureMax: {Type: Number, Default: 60}
+
+Resources:
+  # ---------- Storage ----------
+  ReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: farmpulse-readings
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: sensorId, AttributeType: S}
+        - {AttributeName: ts, AttributeType: N}
+      KeySchema:
+        - {AttributeName: sensorId, KeyType: HASH}
+        - {AttributeName: ts, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expiresAt, Enabled: true}
+
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: farmpulse-sensor-state
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: sensorId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: sensorId, KeyType: HASH}
+
+  # ---------- Alerts ----------
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: farmpulse-alerts
+      DisplayName: FarmPulse
+
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # ---------- Write path: IoT Core -> rule -> ingest Lambda ----------
+  IngestRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: farmpulse-ingest-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: farmpulse-ingest
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: dynamodb:PutItem, Resource: !GetAtt ReadingsTable.Arn}
+              - {Effect: Allow, Action: dynamodb:UpdateItem, Resource: !GetAtt StateTable.Arn}
+              - {Effect: Allow, Action: sns:Publish, Resource: !Ref AlertTopic}
+
+  IngestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/farmpulse-ingest
+      RetentionInDays: 7
+
+  IngestFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: IngestLogGroup
+    Properties:
+      FunctionName: farmpulse-ingest
+      Runtime: python3.13
+      Handler: app.handler
+      Role: !GetAtt IngestRole.Arn
+      MemorySize: !Ref IngestMemory
+      Timeout: 10
+      Code: {S3Bucket: !Ref CodeBucket, S3Key: !Ref IngestCodeKey}
+      Environment:
+        Variables:
+          READINGS_TABLE: !Ref ReadingsTable
+          STATE_TABLE: !Ref StateTable
+          TOPIC_ARN: !Ref AlertTopic
+          TTL_DAYS: "7"
+          TEMP_MIN: !Ref TempMin
+          TEMP_MAX: !Ref TempMax
+          MOISTURE_MIN: !Ref MoistureMin
+          MOISTURE_MAX: !Ref MoistureMax
+
+  SensorRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: farmpulse_ingest
+      TopicRulePayload:
+        Description: Send every sensor reading to the ingest Lambda, with the broker's receive time
+        AwsIotSqlVersion: "2016-03-23"
+        Sql: "SELECT *, timestamp() AS brokerTs FROM 'farmpulse/sensors/+'"
+        RuleDisabled: false
+        Actions:
+          - Lambda: {FunctionArn: !GetAtt IngestFunction.Arn}
+
+  IngestInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref IngestFunction
+      Action: lambda:InvokeFunction
+      Principal: iot.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt SensorRule.Arn
+
+  SensorPolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyName: farmpulse-sensor-policy
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: iot:Connect
+            Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/farmpulse-*
+          - Effect: Allow
+            Action: iot:Publish
+            Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/farmpulse/sensors/*
+
+  SimulatorThing:
+    Type: AWS::IoT::Thing
+    Properties:
+      ThingName: farmpulse-simulator
+
+  # ---------- Read path: S3 page -> API Gateway -> query Lambda ----------
+  QueryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: farmpulse-query-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: farmpulse-query
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: dynamodb:Query, Resource: !GetAtt ReadingsTable.Arn}
+              - {Effect: Allow, Action: dynamodb:Scan, Resource: !GetAtt StateTable.Arn}
+
+  QueryLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/farmpulse-query
+      RetentionInDays: 7
+
+  QueryFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: QueryLogGroup
+    Properties:
+      FunctionName: farmpulse-query
+      Runtime: python3.13
+      Handler: app.handler
+      Role: !GetAtt QueryRole.Arn
+      MemorySize: 256
+      Timeout: 10
+      Code: {S3Bucket: !Ref CodeBucket, S3Key: !Ref QueryCodeKey}
+      Environment:
+        Variables:
+          READINGS_TABLE: !Ref ReadingsTable
+          STATE_TABLE: !Ref StateTable
+          TEMP_MIN: !Ref TempMin
+          TEMP_MAX: !Ref TempMax
+          MOISTURE_MIN: !Ref MoistureMin
+          MOISTURE_MAX: !Ref MoistureMax
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: farmpulse-api
+      ProtocolType: HTTP
+      Target: !GetAtt QueryFunction.Arn
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET]
+
+  ApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref QueryFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*
+
+  DashboardBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub farmpulse-dashboard-${AWS::AccountId}
+      WebsiteConfiguration: {IndexDocument: index.html}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+
+  DashboardBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DashboardBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadDashboardPage
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub ${DashboardBucket.Arn}/*
+
+Outputs:
+  DashboardUrl:
+    Value: !GetAtt DashboardBucket.WebsiteURL
+  DashboardBucketName:
+    Value: !Ref DashboardBucket
+  ApiUrl:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+  ReadingsTableName:
+    Value: !Ref ReadingsTable
