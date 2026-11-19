@@ -1,0 +1,34 @@
+
+== Run 1, 128 MB (128mb-run1-1795126038)
+   sent 500 readings, collecting logs ...
+   500 readings, 10 cold starts, p50 108 ms, p95 146 ms
+
+== Run 1, 1024 MB (1024mb-run1-1795126102)
+   sent 500 readings, collecting logs ...
+   500 readings, 7 cold starts, p50 74 ms, p95 113 ms
+
+== Run 2, 128 MB (128mb-run2-1795126165)
+   sent 500 readings, collecting logs ...
+   500 readings, 10 cold starts, p50 107 ms, p95 158 ms
+
+== Run 2, 1024 MB (1024mb-run2-1795126229)
+   sent 500 readings, collecting logs ...
+   500 readings, 6 cold starts, p50 75 ms, p95 114 ms
+
+== Run 3, 128 MB (128mb-run3-1795126292)
+   sent 500 readings, collecting logs ...
+   500 readings, 10 cold starts, p50 105 ms, p95 145 ms
+
+== Run 3, 1024 MB (1024mb-run3-1795126355)
+   sent 500 readings, collecting logs ...
+   500 readings, 7 cold starts, p50 78 ms, p95 119 ms
+
+Memory  Run  Readings  Cold  p50(ms)  p95(ms)
+   128    1       500    10      108      146
+  1024    1       500     7       74      113
+   128    2       500    10      107      158
+  1024    2       500     6       75      114
+   128    3       500    10      105      145
+  1024    3       500     7       78      119
+   128  all      1500    30      107      156
+  1024  all      1500    20       75      118
