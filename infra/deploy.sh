@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 CODE_BUCKET="farmpulse-artifacts-$ACCOUNT"
 CERTS="$ROOT/simulator/certs"
-TAGS="Course=CS446 Project=FarmPulse Owner=Zapata"
+TAGS="Course=CS446 Project=FarmPulse Owner=Chaaban-Villalobos-Zapata Team=Group10"
 : "${ALERT_EMAIL:?Set ALERT_EMAIL to the address that should get alerts}"
 
 echo "== 1. Code bucket"
