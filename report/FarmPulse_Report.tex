@@ -48,7 +48,7 @@
 \maketitle
 
 \begin{abstract}
-FarmPulse gives greenhouse operators and small-farm owners a live view of their growing conditions and warns them the moment something goes wrong. Simulated sensors publish temperature and soil-moisture readings every five seconds to AWS IoT Core. A Lambda function stores each reading in DynamoDB, checks it against the farmer's safe ranges, and sends an email alert through Amazon SNS when a sensor leaves its range. A dashboard hosted on Amazon S3 reads the latest readings through API Gateway and redraws live charts. Every part is serverless and pay-per-use, and the whole project cost us \fillin{\$} in AWS charges. Our experiment tested whether giving the function that saves each reading more memory makes it faster, and found that raising its memory from 128 MB to 1024 MB lowered p50 from 107 ms to 75 ms and p95 from 156 ms to 118 ms over three runs of 500 readings each. Everything was deployed with one CloudFormation stack and torn down with one script after the demo.
+FarmPulse gives greenhouse operators and small-farm owners a live view of their growing conditions and warns them the moment something goes wrong. Simulated sensors publish temperature and soil-moisture readings every five seconds to AWS IoT Core. A Lambda function stores each reading in DynamoDB, checks it against the farmer's safe ranges, and sends an email alert through Amazon SNS when a sensor leaves its range. A dashboard hosted on Amazon S3 reads the latest readings through API Gateway and redraws live charts. Every part is serverless and pay-per-use, and the whole project used about 1.6 cents of AWS services at list prices, about 0.04 cents per full demo run. Our experiment tested whether giving the function that saves each reading more memory makes it faster, and found that raising its memory from 128 MB to 1024 MB lowered p50 from 107 ms to 75 ms and p95 from 156 ms to 118 ms over three runs of 500 readings each. Everything was deployed with one CloudFormation stack and torn down with one script after the demo.
 \end{abstract}
 
 \newpage
@@ -107,7 +107,7 @@ Every part gets only the access it needs. The simulator signs in to IoT Core wit
 
 \needspace{0.45\textheight}
 \subsection{Cost}
-The cost in this section is what FarmPulse cost our team in AWS charges to build, test, demo, and measure it. It does not include anything a farm would pay, such as sensors or staff, or what a farmer would pay to run FarmPulse. Table~\ref{tab:cost} breaks our AWS charges down by service, Figure~\ref{fig:budget} shows the budget alert that guarded the project, and Figure~\ref{fig:billing} shows the final bill.
+The cost in this section is what FarmPulse cost our team in AWS charges to build, test, demo, and measure it. It does not include anything a farm would pay, such as sensors or staff, or what a farmer would pay to run FarmPulse. Table~\ref{tab:cost} breaks our AWS charges down by service, Table~\ref{tab:runcost} shows what one full demo run cost, Figure~\ref{fig:budget} shows the budget alert that guarded the project, and Figure~\ref{fig:billing} shows the final bill. We measured the usage from AWS itself, using the Lambda log lines and the CloudWatch metrics for each service, and priced it at the us-east-2 list prices before the free tier \cite{pricing}. The script that does this is \texttt{experiment/demo\_cost.py}.
 
 \begin{table}[H]
 \centering
@@ -115,18 +115,33 @@ The cost in this section is what FarmPulse cost our team in AWS charges to build
 \begin{tabularx}{\textwidth}{|l|>{\raggedright\arraybackslash}X|r|}
 \hline
 \textbf{Service} & \textbf{What we used it for} & \textbf{Cost (USD)} \\ \hline
-IoT Core & Readings sent during testing, the demo, and the experiment & \fillin{\$} \\ \hline
-IoT rule & One run per reading & \fillin{\$} \\ \hline
-Lambda & One call per reading and per dashboard refresh & \fillin{\$} \\ \hline
-DynamoDB & Storing and reading the readings & \fillin{\$} \\ \hline
-SNS & Alert emails & \fillin{\$} \\ \hline
-API Gateway & Dashboard requests & \fillin{\$} \\ \hline
-S3 & The dashboard page and the Lambda code packages & \fillin{\$} \\ \hline
-CloudWatch Logs & Function logs, used to measure the experiment & \fillin{\$} \\ \hline
-\textbf{Total} & & \fillin{\$} \\ \hline
+IoT Core & Readings sent during testing, the demo, and the experiment & 0.0048 \\ \hline
+IoT rule & One run per reading & 0.0014 \\ \hline
+Lambda & One call per reading and per dashboard refresh & 0.0022 \\ \hline
+DynamoDB & Storing and reading the readings & 0.0061 \\ \hline
+SNS & Alert emails & 0.0002 \\ \hline
+API Gateway & Dashboard requests & 0.0002 \\ \hline
+S3 & The dashboard page and the Lambda code packages & under 0.0001 \\ \hline
+CloudWatch Logs & Function logs, used to measure the experiment & 0.0014 \\ \hline
+\textbf{Total} & 4779 readings, 183 dashboard requests, 9 emails & \textbf{0.0163} \\ \hline
 \end{tabularx}
-\caption{Our AWS charges for the whole project, by service, from the Billing console. Nothing in FarmPulse bills by the hour, so the total grew only with the readings we sent.}
+\caption{Our AWS usage for the whole project through November 19, by service, at list prices. It covers testing, the experiment, and three demo runs, and comes to under two cents. Nothing in FarmPulse bills by the hour, so the total grew only with the readings we sent.}
 \label{tab:cost}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Demo run} & \textbf{Readings} & \textbf{Dashboard requests} & \textbf{Emails} & \textbf{Cost (USD)} \\ \hline
+Run 1 & 90 & 31 & 2 & 0.000398 \\ \hline
+Run 2 & 90 & 31 & 2 & 0.000398 \\ \hline
+Run 3 & 90 & 31 & 2 & 0.000403 \\ \hline
+\textbf{Average} & 90 & 31 & 2 & \textbf{0.000400} \\ \hline
+\end{tabular}
+\caption{Cost of each of the three full demo runs in Section~\ref{sec:demoruns}. One run, with three sensors for two and a half minutes, an alert, and a recovery, costs about four hundredths of a cent. DynamoDB and IoT Core are about 60 percent of it.}
+\label{tab:runcost}
 \end{table}
 
 \begin{figure}[H]
@@ -173,6 +188,11 @@ To test the alerts, the simulator pushes one sensor's temperature above its safe
 The dashboard page on S3 calls \texttt{GET /readings?minutes=15} every five seconds and redraws one chart per sensor, with the safe range drawn as lines and a status badge that turns red during an alert.
 \labfig{step6-dashboard.png}{The live dashboard hosted on S3, with one chart per sensor redrawing every five seconds. The sensor pushed out of range shows a red ALERT badge.}{fig:dashboard}
 \labfig{step6-api.png}{The API Gateway endpoint returning the safe ranges and each sensor's status and recent readings as JSON. This is all the dashboard needs to draw its charts.}{fig:api}
+
+\needspace{0.5\textheight}
+\subsection{Three full demo runs}\label{sec:demoruns}
+To check that the whole system works the same way every time, we ran the full demo three times in a row and recorded the screen during each run. Each run started the simulator for 30 rounds of three sensors, which is 90 readings over two and a half minutes, with greenhouse-1 pushed too hot for the first 40 seconds. In all three runs, greenhouse-1 turned red on the dashboard within seconds, one alert email arrived, and one ``back to normal'' email arrived when the spike ended, so six emails arrived in total. Table~\ref{tab:runcost} shows what each run cost.
+\labfig{demo-runs-dashboard.png}{The dashboard after the three demo runs. The greenhouse-1 temperature chart shows the three spikes above 32~°C and the three returns to normal, while the other two greenhouses stayed in range.}{fig:demoruns}
 
 % =====================================================================
 \clearpage
