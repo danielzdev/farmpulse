@@ -89,4 +89,4 @@ Screen recordings: stored in the shared Google Drive project folder (not in the 
 ## Links (while deployed)
 
 - Dashboard: http://farmpulse-dashboard-771458419729.s3-website.us-east-2.amazonaws.com
-- API: https://qgwcmblofb.execute-api.us-east-2.amazonaws.com/readings
+- API: https://7z1190qg2a.execute-api.us-east-2.amazonaws.com/readings
