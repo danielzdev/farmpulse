@@ -48,7 +48,7 @@ def publish(client, run_id, count, sensors, rate):
     start = time.time()
     for i in range(count):
         sensor_id = f"exp-{i % sensors + 1}"
-        reading = {"sensorId": sensor_id, "temperature": 24.0, "soilMoisture": 45.0,
+        reading = {"sensorId": sensor_id, "temperature": 75.0, "soilMoisture": 45.0,
                    "sentTs": int(time.time() * 1000), "runId": run_id}
         client.publish(TOPIC.format(sensor_id=sensor_id), json.dumps(reading), qos=1)
         time.sleep(max(0.0, start + (i + 1) * gap - time.time()))
@@ -107,10 +107,11 @@ def main():
                                      "brokerTs": l["brokerTs"], "doneTs": l["doneTs"],
                                      "latencyMs": l["doneTs"] - l["brokerTs"]})
                 row = {"memoryMB": mb, "run": run, "readings": len(latencies), "coldStarts": cold_starts,
-                       "p50": nearest_rank(latencies, 50), "p95": nearest_rank(latencies, 95)}
+                       "p50": nearest_rank(latencies, 50), "p95": nearest_rank(latencies, 95),
+                       "p99": nearest_rank(latencies, 99)}
                 summary.append(row)
                 print(f"   {row['readings']} readings, {cold_starts} cold starts, "
-                      f"p50 {row['p50']} ms, p95 {row['p95']} ms")
+                      f"p50 {row['p50']} ms, p95 {row['p95']} ms, p99 {row['p99']} ms")
     finally:
         client.loop_stop()
         client.disconnect()
@@ -120,7 +121,8 @@ def main():
         all_lat = [r["latencyMs"] for r in raw_rows if r["memoryMB"] == mb]
         summary.append({"memoryMB": mb, "run": "all", "readings": len(all_lat),
                         "coldStarts": sum(r["coldStarts"] for r in summary if r["memoryMB"] == mb and r["run"] != "all"),
-                        "p50": nearest_rank(all_lat, 50), "p95": nearest_rank(all_lat, 95)})
+                        "p50": nearest_rank(all_lat, 50), "p95": nearest_rank(all_lat, 95),
+                        "p99": nearest_rank(all_lat, 99)})
 
     with open(RESULTS / "raw.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(raw_rows[0]))
@@ -129,9 +131,9 @@ def main():
         w = csv.DictWriter(f, fieldnames=list(summary[0]))
         w.writeheader(); w.writerows(summary)
 
-    print("\nMemory  Run  Readings  Cold  p50(ms)  p95(ms)")
+    print("\nMemory  Run  Readings  Cold  p50(ms)  p95(ms)  p99(ms)")
     for r in summary:
-        print(f"{r['memoryMB']:>6}  {r['run']:>3}  {r['readings']:>8}  {r['coldStarts']:>4}  {r['p50']:>7}  {r['p95']:>7}")
+        print(f"{r['memoryMB']:>6}  {r['run']:>3}  {r['readings']:>8}  {r['coldStarts']:>4}  {r['p50']:>7}  {r['p95']:>7}  {r['p99']:>7}")
 
 
 if __name__ == "__main__":

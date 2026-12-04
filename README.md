@@ -18,7 +18,7 @@ and pay-per-use, so nothing bills while it is idle.
 | Dashboard page | S3 static website | `dashboard/` |
 | Everything | One CloudFormation stack | `infra/` |
 
-Safe ranges are 15 to 32 °C and 30 to 60 % soil moisture (template parameters).
+Safe ranges are 59 to 90 °F and 30 to 60 % soil moisture (template parameters).
 
 ## Requirements
 
@@ -62,7 +62,7 @@ Lambda finishing (both AWS clocks, read from CloudWatch Logs).
 .venv/bin/python experiment/make_chart.py         # chart from the results
 ```
 
-Results go to `experiment/results/` (`raw.csv` per reading, `summary.csv` with p50/p95).
+Results go to `experiment/results/` (`raw.csv` per reading, `summary.csv` with p50/p95/p99).
 
 ## Tests
 

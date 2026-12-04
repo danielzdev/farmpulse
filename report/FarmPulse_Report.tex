@@ -48,7 +48,7 @@
 \maketitle
 
 \begin{abstract}
-FarmPulse gives greenhouse operators and small-farm owners a live view of their growing conditions and warns them the moment something goes wrong. Simulated sensors publish temperature and soil-moisture readings every five seconds to AWS IoT Core. A Lambda function stores each reading in DynamoDB, checks it against the farmer's safe ranges, and sends an email alert through Amazon SNS when a sensor leaves its range. A dashboard hosted on Amazon S3 reads the latest readings through API Gateway and redraws live charts. Every part is serverless and pay-per-use, and the whole project used about 1.6 cents of AWS services at list prices, about 0.04 cents per full demo run. Our experiment tested whether giving the function that saves each reading more memory makes it faster, and found that raising its memory from 128 MB to 1024 MB lowered p50 from 107 ms to 75 ms and p95 from 156 ms to 118 ms over three runs of 500 readings each. Everything was deployed with one CloudFormation stack and torn down with one script after the demo.
+FarmPulse gives greenhouse operators and small-farm owners a live view of their growing conditions and warns them the moment something goes wrong. Simulated sensors publish temperature and soil-moisture readings every five seconds to AWS IoT Core. A Lambda function stores each reading in DynamoDB, checks it against the farmer's safe ranges, and sends an email alert through Amazon SNS when a sensor leaves its range. A dashboard hosted on Amazon S3 reads the latest readings through API Gateway and redraws live charts. Every part is serverless and pay-per-use, and the whole project used about 1.6 cents of AWS services at list prices, about 0.04 cents per full demo run. Our experiment tested whether giving the function that saves each reading more memory makes it faster, and found that raising its memory from 128 MB to 1024 MB lowered p50 from 118 ms to 80 ms, p95 from 184 ms to 134 ms, and p99 from 1321 ms to 744 ms over three runs of 500 readings each. Everything was deployed with one CloudFormation stack and torn down with one script after the demo.
 \end{abstract}
 
 \newpage
@@ -103,7 +103,12 @@ AWS CloudFormation & Creates and deletes every resource as one stack. & One comm
 The readings table uses the sensor ID as its partition key and the reading's time in milliseconds as its sort key. The dashboard only asks one question, ``give me sensor X's readings since time T,'' and this key answers it with a single query that reads only the rows it needs, with no scan. Each reading also stores an \texttt{expiresAt} time seven days ahead, and DynamoDB's time to live (TTL) deletes it after that at no cost, so the table does not grow forever. The sensor-state table has one small row per sensor with its last status (OK or ALERT) and its latest values. The ingest Lambda reads the old status and writes the new one in one update, and it sends an alert only when the two differ. This way the farmer gets one email when a problem starts, not one every five seconds.
 
 \subsection{Security and permissions}
-Every part gets only the access it needs. The simulator signs in to IoT Core with an X.509 device certificate, and its IoT policy only lets it connect and publish to topics under \texttt{farmpulse/sensors/}. The ingest Lambda's role can only add items to the readings table, update the sensor-state table, publish to the FarmPulse topic, and write its own logs. The query Lambda's role can only read the two tables. No access keys are stored in code, in the dashboard, or in the repository. The certificate files stay on the simulator's machine and are listed in \texttt{.gitignore}. The dashboard bucket only allows public reading of the page itself, and the API only returns readings, so nobody can change data through it. A real product would also put a sign-in in front of the dashboard, which we left out because the demo has no real farm data.
+Under AWS's shared responsibility model, AWS patches the underlying servers, operating systems, and runtimes for our serverless services, while IAM and data security remain our responsibility. FarmPulse follows the \textbf{Principle of Least Privilege} across every component: each identity is granted only the exact \texttt{Action}s on the exact \texttt{Resource} ARNs it needs, and anything not explicitly allowed is denied by default.
+
+{\sloppy
+Following the rule that services use roles rather than long-term access keys, both Lambda functions run under dedicated IAM roles with short-lived temporary credentials issued by AWS, so no access keys appear in code, in the dashboard, or in the repository. Each role separates its \textbf{trust policy} (allowing only \texttt{lambda.\allowbreak{}amazonaws.\allowbreak{}com} to call \texttt{sts:\allowbreak{}AssumeRole}) from its \textbf{permissions policy}: \texttt{farmpulse-\allowbreak{}ingest-\allowbreak{}role} is limited to \texttt{dynamodb:\allowbreak{}PutItem} on \texttt{farmpulse-\allowbreak{}readings}, \texttt{dynamodb:\allowbreak{}UpdateItem} on \texttt{farmpulse-\allowbreak{}sensor-\allowbreak{}state}, \texttt{sns:\allowbreak{}Publish} on \texttt{farmpulse-\allowbreak{}alerts}, and its own CloudWatch logs (it cannot scan or delete data), while \texttt{farmpulse-\allowbreak{}query-\allowbreak{}role} is limited to \texttt{dynamodb:\allowbreak{}Query} on \texttt{farmpulse-\allowbreak{}readings} and \texttt{dynamodb:\allowbreak{}Scan} on \texttt{farmpulse-\allowbreak{}sensor-\allowbreak{}state} (it cannot write, delete, or trigger alerts). Resource-based invoke permissions further restrict calls to our \texttt{farmpulse\_\allowbreak{}ingest} IoT rule ARN and \texttt{farmpulse-\allowbreak{}api} ARN.\par}
+
+On the device side, the simulator separates authentication from authorization: it authenticates to IoT Core with an X.509 device certificate (kept local and listed in \texttt{.gitignore}), and \texttt{farmpulse-sensor-policy} authorizes only \texttt{iot:Connect} (\texttt{client/farmpulse-*}) and \texttt{iot:Publish} (\texttt{topic/farmpulse/sensors/*}). Finally, the dashboard bucket allows only public \texttt{s3:GetObject} reads (with public ACLs blocked) and the HTTP API exposes read-only \texttt{GET} access, so visitors cannot alter data. A real product would also put a sign-in in front of the dashboard and enable account auditing such as CloudTrail review, which we left out because the demo has no real farm data.
 
 \needspace{0.45\textheight}
 \subsection{Cost}
@@ -144,16 +149,8 @@ Run 3 & 90 & 31 & 2 & 0.000403 \\ \hline
 \label{tab:runcost}
 \end{table}
 
-\begin{figure}[H]
-\begin{minipage}[t]{0.48\textwidth}\centering
-\IfFileExists{screenshots/budget.png}{\includegraphics[width=\textwidth]{screenshots/budget.png}}{\fbox{\parbox[c][1.6in][c]{0.93\textwidth}{\centering\textcolor{gray}{\texttt{screenshots/budget.png}\\ screenshot goes here}}}}
-\captionof{figure}{The AWS budget for the project and its alert thresholds. It sends an email when spending reaches each threshold. It does not stop billing, so it is a warning, and the teardown script is what actually stops the costs.}\label{fig:budget}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.48\textwidth}\centering
-\IfFileExists{screenshots/billing.png}{\includegraphics[width=\textwidth]{screenshots/billing.png}}{\fbox{\parbox[c][1.6in][c]{0.93\textwidth}{\centering\textcolor{gray}{\texttt{screenshots/billing.png}\\ screenshot goes here}}}}
-\captionof{figure}{The Billing console after the project, showing the actual total of \$0.00. Nothing in FarmPulse bills by the hour, so the cost came only from the readings sent during testing, the demo, and the experiment. The free tier covered this usage, while Table~\ref{tab:cost} lists it at list prices.}\label{fig:billing}
-\end{minipage}
-\end{figure}
+\labfig{budget.png}{The AWS budget for the project and its alert thresholds. It sends an email when spending reaches each threshold. It does not stop billing, so it is a warning, and the teardown script is what actually stops the costs.}{fig:budget}
+\labfig{billing.png}{AWS Cost Explorer output for the project window, showing an actual billed total of \$0.00. Nothing in FarmPulse bills by the hour, so the cost came only from the readings sent during testing, the demo, and the experiment. The free tier covered this usage, while Table~\ref{tab:cost} lists it at list prices.}{fig:billing}
 
 % =====================================================================
 \clearpage
@@ -162,7 +159,7 @@ Each step below matches a part of the code repository, and the README gives the 
 
 \subsection{Deploy the stack}
 \texttt{infra/deploy.sh} packages both Lambda functions, deploys the CloudFormation template in us-east-2, and uploads the dashboard to S3. CloudFormation creates the two tables, both functions with their roles, the IoT rule and policy, the SNS topic, the HTTP API, and the dashboard bucket.
-\labfig{step1-stack.png}{The FarmPulse stack in CREATE\_COMPLETE with its outputs, including the dashboard URL and the API URL. Every resource in the project belongs to this one stack, which is what makes the teardown a single command.}{fig:stack}
+\labfig{step1-stack.png}{The FarmPulse stack in UPDATE\_COMPLETE with its outputs, including the dashboard URL and the API URL. Every resource in the project belongs to this one stack, which is what makes the teardown a single command.}{fig:stack}
 
 \subsection{Register the sensor device}
 The deploy script creates an X.509 certificate for the simulator, attaches the FarmPulse IoT policy to it, and attaches it to the \texttt{farmpulse-simulator} thing in IoT Core.
@@ -192,7 +189,7 @@ The dashboard page on S3 calls \texttt{GET /readings?minutes=15} every five seco
 \needspace{0.5\textheight}
 \subsection{Three full demo runs}\label{sec:demoruns}
 To check that the whole system works the same way every time, we ran the full demo three times in a row and recorded the screen during each run. Each run started the simulator for 30 rounds of three sensors, which is 90 readings over two and a half minutes, with greenhouse-1 pushed too hot for the first 40 seconds. In all three runs, greenhouse-1 turned red on the dashboard within seconds, one alert email arrived, and one ``back to normal'' email arrived when the spike ended, so six emails arrived in total. Table~\ref{tab:runcost} shows what each run cost.
-\labfig{demo-runs-dashboard.png}{The dashboard after the three demo runs. The greenhouse-1 temperature chart shows the three spikes above 32~°C and the three returns to normal, while the other two greenhouses stayed in range.}{fig:demoruns}
+\labfig{demo-runs-dashboard.png}{The dashboard after the three demo runs. The greenhouse-1 temperature chart shows the three spikes above 90~°F and the three returns to normal, while the other two greenhouses stayed in range.}{fig:demoruns}
 
 % =====================================================================
 \clearpage
@@ -201,51 +198,54 @@ To check that the whole system works the same way every time, we ran the full de
 \subsection{Question and hypothesis}
 \textbf{Question.} Does the ingest Lambda, the function that saves and checks each reading, get faster with more memory?
 
-\textbf{Hypothesis.} Raising the memory of the ingest Lambda, the function that saves each reading, from 128 MB to 1024 MB lowers the time from a reading reaching IoT Core to it being saved, at both p50 and p95.
+\textbf{Hypothesis.} Raising the memory of the ingest Lambda, the function that saves each reading, from 128 MB to 1024 MB lowers the time from a reading reaching IoT Core to it being saved at 10 readings per second, across p50, p95, and p99.
 
-\textbf{Prediction.} Lambda gives a function CPU power in proportion to its memory \cite{lambdamem}, so a 1024 MB function gets about eight times the CPU of a 128 MB one. We expect p50 to drop only a little, because most of a warm call is spent waiting on DynamoDB over the network, which more CPU does not speed up. We expect p95 to drop much more, because the slowest readings are the ones that land on a new execution environment, and starting Python and loading the AWS SDK is CPU work that a bigger function finishes faster.
+\textbf{Prediction.} Lambda gives a function CPU power in proportion to its memory \cite{lambdamem}, so a 1024 MB function gets about eight times the CPU of a 128 MB one. We expect p50 to drop only a little, because most of a warm call is spent waiting on DynamoDB over the network, which more CPU does not speed up. We expect p95 and p99 to drop much more, because the slowest readings are the ones that land on a new execution environment, and starting Python and loading the AWS SDK is CPU work that a bigger function finishes faster.
 
 \subsection{Method}
 \begin{itemize}[nosep]
 \item \textbf{What we compared.} We ran the ingest Lambda at 128 MB and at 1024 MB, with the same code.
 \item \textbf{What we kept the same.} Every run used 500 readings from 5 simulated sensors at 10 readings per second, the same payload size, the same region (us-east-2), the same tables, and the same machine running the load script.
-\item \textbf{What we measured.} For each reading, we measured the time from the IoT rule's broker timestamp to the moment the reading was saved and the sensor's status updated. Both times come from AWS clocks, so the clock of the laptop running the simulator does not affect the result. The function writes both times in one log line, and the script collects them from CloudWatch Logs.
-\item \textbf{Runs.} We did three runs for each setting, six in total, in alternating order (128, 1024, 128, 1024, 128, 1024) so that a slow period in AWS does not hit only one setting. Before each run the script changes the function's configuration, which makes Lambda start fresh execution environments, so every run begins the same way, with cold starts included.
-\item \textbf{How p50 and p95 were computed.} For each run, we sorted the readings' latencies and used the nearest-rank method, so p50 is the value at position $\lceil 0.50 \times n \rceil$ and p95 the value at position $\lceil 0.95 \times n \rceil$. We also computed p50 and p95 over all three runs of each setting together.
+\item \textbf{Tool and data collected.} We ran \texttt{experiment/run\_experiment.py} (Python with \texttt{paho-mqtt} and \texttt{boto3}) to publish readings and read the ingest Lambda's log lines from CloudWatch Logs. For each reading, latency is the time from the IoT rule's \texttt{brokerTs} to the Lambda's \texttt{doneTs}. Both times come from AWS clocks, so the clock of the machine running the simulator does not affect the result. Every individual request (3,000 rows across the six runs) is saved in \texttt{experiment/results/raw.csv} (columns: \texttt{memoryMB}, \texttt{run}, \texttt{runId}, \texttt{sensorId}, \texttt{brokerTs}, \texttt{doneTs}, \texttt{latencyMs}), and the per-run percentiles are saved in \texttt{experiment/results/summary.csv}.
+\item \textbf{Runs and warm-up.} We did three repeats for each setting, six runs in total, in alternating order (128, 1024, 128, 1024, 128, 1024) so that a slow period in AWS does not hit only one setting. We intentionally used \textbf{no warm-up} before each run: the script updates the function's memory configuration before every run, forcing Lambda to start fresh execution environments so cold-start latency is measured consistently in every run.
+\item \textbf{How p50, p95, p99, and spread were computed.} For each run, we sorted the readings' latencies and used the nearest-rank method, so p50 is the value at position $\lceil 0.50 \times n \rceil$, p95 at $\lceil 0.95 \times n \rceil$, and p99 at $\lceil 0.99 \times n \rceil$. We also computed p50, p95, and p99 over all three runs of each setting together, along with the run-to-run spread (min to max across the three runs).
 \end{itemize}
 
-\labfig{exp-run.png}{The experiment script during one run. It sets the memory size, sends 500 readings, waits for every log line, and prints the run's p50 and p95.}{fig:exp-run}
+\labfig{exp-run.png}{The experiment script (\texttt{experiment/run\_experiment.py}) running all six runs in macOS Terminal. It sets the memory size, sends 500 readings, waits for every log line, and prints each run's p50, p95, and p99.}{fig:exp-run}
 
 \subsection{Results}
 \begin{table}[H]
 \centering
-\begin{tabular}{|l|c|r|r|r|}
+\small
+\begin{tabular}{|l|c|r|r|r|r|}
 \hline
-\textbf{Memory} & \textbf{Run} & \textbf{Readings} & \textbf{p50 (ms)} & \textbf{p95 (ms)} \\ \hline
-128 MB & 1 & 500 & 108 & 146 \\ \hline
-128 MB & 2 & 500 & 107 & 158 \\ \hline
-128 MB & 3 & 500 & 105 & 145 \\ \hline
-1024 MB & 1 & 500 & 74 & 113 \\ \hline
-1024 MB & 2 & 500 & 75 & 114 \\ \hline
-1024 MB & 3 & 500 & 78 & 119 \\ \hline
-\textbf{128 MB, all runs} & & \textbf{1500} & \textbf{107} & \textbf{156} \\ \hline
-\textbf{1024 MB, all runs} & & \textbf{1500} & \textbf{75} & \textbf{118} \\ \hline
+\textbf{Memory} & \textbf{Run} & \textbf{Readings} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{p99 (ms)} \\ \hline
+128 MB & 1 & 500 & 118 & 188 & 1309 \\ \hline
+128 MB & 2 & 500 & 117 & 184 & 1321 \\ \hline
+128 MB & 3 & 500 & 118 & 180 & 1309 \\ \hline
+1024 MB & 1 & 500 & 78 & 131 & 784 \\ \hline
+1024 MB & 2 & 500 & 80 & 137 & 710 \\ \hline
+1024 MB & 3 & 500 & 81 & 132 & 721 \\ \hline
+\textbf{128 MB, all runs} & & \textbf{1500} & \textbf{118} & \textbf{184} & \textbf{1321} \\ \hline
+\textbf{1024 MB, all runs} & & \textbf{1500} & \textbf{80} & \textbf{134} & \textbf{744} \\ \hline
+128 MB, run spread & min--max & & 117--118 (1) & 180--188 (8) & 1309--1321 (12) \\ \hline
+1024 MB, run spread & min--max & & 78--81 (3) & 131--137 (6) & 710--784 (74) \\ \hline
 \end{tabular}
-\caption{p50 and p95 latency, from the broker receiving a reading to the reading being stored and checked, for each run and each memory size. The 1024 MB setting was faster in every run, at both p50 and p95.}
+\caption{p50, p95, and p99 latency, from the broker receiving a reading to the reading being stored and checked, for each run and each memory size (raw data in \texttt{experiment/results/raw.csv}). The 1024 MB setting was faster in every run across all three percentiles.}
 \label{tab:results}
 \end{table}
 
-\labfig{exp-chart.png}{p50 and p95 for each memory size across the three runs. Every 1024 MB bar is lower than every 128 MB bar, and the three runs of each size are close to each other, so the difference is not caused by one unusual run.}{fig:exp-chart}
+\labfig{exp-chart.png}{p50, p95, and p99 latency for each memory size across the three runs. Every 1024 MB bar is lower than every 128 MB bar, and the three runs of each size are tightly clustered, so the difference is not caused by one unusual run.}{fig:exp-chart}
 
 \needspace{0.25\textheight}
 \subsection{Interpretation}
-The hypothesis held at both percentiles. Over all three runs, 1024 MB lowered p50 from 107 ms to 75 ms, about 30 percent, and p95 from 156 ms to 118 ms, about 24 percent. The runs agreed closely. The three p50 values of each size were within 4 ms of each other, and the three p95 values within 13 ms.
+The hypothesis was supported across all three percentiles. Over all three runs, 1024 MB lowered p50 from 118 ms to 80 ms (about 32 percent), p95 from 184 ms to 134 ms (about 27 percent), and p99 from 1321 ms to 744 ms (about 44 percent). The runs agreed closely: the three p50 values of each size were within 3 ms of each other, the three p95 values within 8 ms, and the three p99 values within 12 ms at 128 MB and 74 ms at 1024 MB.
 
-Our prediction was only partly right. We expected p50 to change little, because we thought a warm call mostly waits on DynamoDB. Instead, the function's own run time in its CloudWatch REPORT lines fell from about 72 ms to about 13 ms on average, so at 128 MB most of a warm call was CPU work inside the function rather than waiting on the network. That is why p50 dropped even more than p95.
+Our prediction was only partly right. We expected p50 to change little, because we thought a warm call mostly waits on DynamoDB. Instead, the function's own warm run time in its CloudWatch REPORT lines fell from about 62 ms to about 13 ms on average, so at 128 MB most of a warm call was CPU work inside the function rather than waiting on the network. That is why p50 dropped even more than p95.
 
-Cold starts also behaved differently than we expected. Each run started 10 new execution environments at 128 MB and 6 or 7 at 1024 MB, likely because faster calls let each environment handle more readings. Setting up an environment took about 500 ms at both sizes, so more memory did not shorten the setup itself. Readings that waited for a new environment still finished faster at 1024 MB, in about 760 ms instead of about 1260 ms, because the first call after the setup ran faster. These readings were only about 2 percent of each run, so they sit above p95 and show up in the slowest readings, 1406 ms at 128 MB against 858 ms at 1024 MB, rather than in p95.
+Cold starts behaved as p99 clearly shows. Each run started 10 new execution environments at 128 MB and 6 to 8 at 1024 MB, likely because faster calls let each environment handle more readings. Initializing an environment took about 540 ms at 128 MB and about 520 ms at 1024 MB, so more memory barely shortened the init phase itself. Readings that waited for a new environment still finished much faster at 1024 MB, averaging about 780 ms instead of about 1330 ms (with maxima of 864 ms against 1448 ms), because the first handler call after initialization ran faster. Because cold starts were about 1.3 to 2.0 percent of each run, they sit above p95 and show up directly in the 44 percent drop at p99.
 
-The faster setting costs more per call. At 1024 MB each call is billed for about 20 ms at eight times the memory, against about 86 ms at 128 MB, so the compute part of each call costs about 1.9 times as much. At Lambda's price per GB-second \cite{pricing}, that is about 0.34 USD per million readings instead of about 0.18 USD, plus the same request charge at both sizes. For one farm with three sensors, about 1.6 million readings a month, the difference is about 25 cents a month. In return, each reading is saved about 30 ms sooner, which a farmer would not notice on a dashboard that refreshes every five seconds. For FarmPulse, 128 MB is fast enough, and we would choose 1024 MB only for a much larger load where the shorter calls and fewer cold starts matter.
+The faster setting costs more per call. At 1024 MB each call is billed for about 21 ms at eight times the memory, against about 84 ms at 128 MB, so the compute part of each call costs about twice as much. At Lambda's price per GB-second \cite{pricing}, that is about 0.35 USD per million readings instead of about 0.18 USD, plus the same request charge at both sizes. For one farm with three sensors, about 1.6 million readings a month, the difference is about 28 cents a month. In return, each reading is saved about 38 ms sooner, which a farmer would not notice on a dashboard that refreshes every five seconds. For FarmPulse, 128 MB is fast enough, and we would choose 1024 MB only for a much larger load where the shorter calls and fewer cold starts matter.
 
 \subsection{Limits of the experiment}
 Each run had 500 readings, so each run's p95 sits among its slowest 25 readings, and a few slow calls can move it. The IoT rule calls Lambda asynchronously, so part of the measured time is AWS's internal queue, which memory does not change and which we cannot see on its own. Our timestamps start at the broker, so the time between the sensor and IoT Core is not included. We also sized the experiment to fit our budget, since our AWS credits are limited, so we used 500 readings per run, three runs per setting, and only two memory sizes. With more credits, we would send more readings per run, run each setting more than three times, and test sizes in between, such as 512 MB, to be more confident in a small difference.
@@ -281,7 +281,7 @@ The code is at \url{https://github.com/danielzdev/farmpulse}.
 
 \needspace{0.45\textheight}
 \section{Conclusion}
-We built FarmPulse, a serverless system that stores greenhouse readings, shows them on a live dashboard, and emails the farmer when something goes wrong, on IoT Core, Lambda, DynamoDB, SNS, API Gateway, and S3. Because every part is pay-per-use, it costs almost nothing while idle and one command removes it. Our experiment showed that raising the ingest Lambda's memory from 128 MB to 1024 MB saved each reading about 30 percent faster at p50 and about 24 percent faster at p95, although at a farm's load the smaller size is already fast enough. The project brought together what we practiced in the labs, such as least-privilege roles, choosing a Lambda memory size with measurements instead of guesses, and tearing everything down when we were done. The hardest part was measuring latency fairly. The clock of the laptop running the simulator is not in sync with AWS, so we had the IoT rule stamp each reading with the time IoT Core received it and had the function log the time it finished, which put both ends of every measurement on AWS clocks. With more time, we would connect real sensors, such as a small board with a temperature and soil-moisture probe, using the same certificate and topic. We would also let each farmer set their own safe ranges from the dashboard, add text message alerts, and put a sign-in in front of the dashboard so that each farm only sees its own greenhouses.
+We built FarmPulse, a serverless system that stores greenhouse readings, shows them on a live dashboard, and emails the farmer when something goes wrong, on IoT Core, Lambda, DynamoDB, SNS, API Gateway, and S3. Because every part is pay-per-use, it costs almost nothing while idle and one command removes it. Our experiment showed that raising the ingest Lambda's memory from 128 MB to 1024 MB saved each reading about 32 percent faster at p50, 27 percent faster at p95, and 44 percent faster at p99, although at a farm's load the smaller size is already fast enough. The project brought together what we practiced in the labs, such as least-privilege roles, choosing a Lambda memory size with measurements instead of guesses, and tearing everything down when we were done. The hardest part was measuring latency fairly. The clock of the laptop running the simulator is not in sync with AWS, so we had the IoT rule stamp each reading with the time IoT Core received it and had the function log the time it finished, which put both ends of every measurement on AWS clocks. With more time, we would connect real sensors, such as a small board with a temperature and soil-moisture probe, using the same certificate and topic. We would also let each farmer set their own safe ranges from the dashboard, add text message alerts, and put a sign-in in front of the dashboard so that each farm only sees its own greenhouses.
 
 % =====================================================================
 \clearpage

@@ -39,7 +39,7 @@ aws cloudformation deploy --stack-name "$STACK" \
   --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset \
   --tags $TAGS \
   --parameter-overrides AlertEmail="$ALERT_EMAIL" CodeBucket="$CODE_BUCKET" \
-    IngestCodeKey="$INGEST_KEY" QueryCodeKey="$QUERY_KEY"
+    IngestCodeKey="$INGEST_KEY" QueryCodeKey="$QUERY_KEY" TempMin=59 TempMax=90
 
 output() { aws cloudformation describe-stacks --stack-name "$STACK" \
   --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }

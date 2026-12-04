@@ -24,18 +24,18 @@ TOPIC = "farmpulse/sensors/{sensor_id}"
 class Sensor:
     """A sensor whose readings drift slowly around a normal value."""
 
-    def __init__(self, sensor_id, temperature=24.0, moisture=45.0):
+    def __init__(self, sensor_id, temperature=75.0, moisture=45.0):
         self.sensor_id = sensor_id
         self.temperature = temperature
         self.moisture = moisture
 
     def read(self, spike=False):
-        self.temperature += random.uniform(-0.3, 0.3)
+        self.temperature += random.uniform(-0.5, 0.5)
         self.moisture += random.uniform(-0.5, 0.5)
         # Pull back toward normal so values stay realistic over a long run.
-        self.temperature += (24.0 - self.temperature) * 0.05
+        self.temperature += (75.0 - self.temperature) * 0.05
         self.moisture += (45.0 - self.moisture) * 0.05
-        temperature = self.temperature + (14.0 if spike else 0.0)
+        temperature = self.temperature + (25.0 if spike else 0.0)
         return {
             "sensorId": self.sensor_id,
             "temperature": round(temperature, 2),
@@ -82,7 +82,7 @@ def main():
                 client.publish(TOPIC.format(sensor_id=sensor.sensor_id), json.dumps(reading), qos=1).wait_for_publish()
                 flag = "  <- spike" if spiking else ""
                 print(f"{time.strftime('%H:%M:%S')}  {reading['sensorId']:<13} "
-                      f"temp {reading['temperature']:5.1f} C   moisture {reading['soilMoisture']:5.1f} %{flag}")
+                      f"temp {reading['temperature']:5.1f} F   moisture {reading['soilMoisture']:5.1f} %{flag}")
             rounds += 1
             time.sleep(args.interval)
     except KeyboardInterrupt:
