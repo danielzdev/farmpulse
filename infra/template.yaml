@@ -16,8 +16,8 @@ Parameters:
     Type: Number
     Default: 128
     Description: Memory (MB) of the ingest Lambda; the experiment changes this
-  TempMin: {Type: Number, Default: 15}
-  TempMax: {Type: Number, Default: 32}
+  TempMin: {Type: Number, Default: 59}
+  TempMax: {Type: Number, Default: 90}
   MoistureMin: {Type: Number, Default: 30}
   MoistureMax: {Type: Number, Default: 60}
 

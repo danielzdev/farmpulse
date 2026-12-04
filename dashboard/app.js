@@ -46,8 +46,8 @@ function render(data) {
     card.className = "card";
     card.innerHTML = `
       <h2>${sensor.sensorId}<span class="badge ${sensor.status}">${sensor.status}</span></h2>
-      <div class="now">Now: ${last.temperature?.toFixed(1) ?? "–"} °C, ${last.soilMoisture?.toFixed(1) ?? "–"} % moisture</div>
-      <div class="label">Temperature (°C), safe ${data.ranges.temperature.join("–")}</div><canvas class="t"></canvas>
+      <div class="now">Now: ${last.temperature?.toFixed(1) ?? "–"} °F, ${last.soilMoisture?.toFixed(1) ?? "–"} % moisture</div>
+      <div class="label">Temperature (°F), safe ${data.ranges.temperature.join("–")}</div><canvas class="t"></canvas>
       <div class="label">Soil moisture (%), safe ${data.ranges.soilMoisture.join("–")}</div><canvas class="m"></canvas>`;
     main.appendChild(card);
     cards.push([card, sensor]);
