@@ -69,7 +69,7 @@ def main():
     parser.add_argument("--start", type=int, required=True)
     parser.add_argument("--end", type=int, required=True)
     parser.add_argument("--page-loads", type=int, default=1, help="dashboard page loads (4 S3 GETs each)")
-    parser.add_argument("--api-id", default="qgwcmblofb")
+    parser.add_argument("--api-id", default="7z1190qg2a")
     parser.add_argument("--topic", default="farmpulse-alerts")
     a = parser.parse_args()
 
