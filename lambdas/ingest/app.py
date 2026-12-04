@@ -18,7 +18,7 @@ RANGES = {
     "temperature": (float(os.environ["TEMP_MIN"]), float(os.environ["TEMP_MAX"])),
     "soilMoisture": (float(os.environ["MOISTURE_MIN"]), float(os.environ["MOISTURE_MAX"])),
 }
-UNITS = {"temperature": "°C", "soilMoisture": "%"}
+UNITS = {"temperature": "°F", "soilMoisture": "%"}
 
 dynamodb = boto3.resource("dynamodb")
 readings = dynamodb.Table(READINGS_TABLE)
