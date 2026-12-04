@@ -15,7 +15,7 @@ repository root on a Mac with the AWS CLI signed in.
    gets the time IoT Core received it, and calls the **ingest Lambda**.
 3. The **ingest Lambda** (`lambdas/ingest/app.py`) saves the reading in the
    DynamoDB table `farmpulse-readings` (key `sensorId` + `ts`, deleted after 7 days by
-   TTL), compares it with the safe ranges (15 to 32 °C, 30 to 60 % moisture), and
+   TTL), compares it with the safe ranges (59 to 90 °F, 30 to 60 % moisture), and
    updates the sensor's row in `farmpulse-sensor-state`. If the status changed
    (OK to ALERT or back), it publishes to the **SNS topic** `farmpulse-alerts`, which
    emails the farmer.
@@ -49,22 +49,24 @@ repository root on a Mac with the AWS CLI signed in.
 | 17 | 2026-11-19 | Report filled with the results and recompiled | `cd report && tectonic FarmPulse_Report.tex` | 21 pages. Cost table and team AI review sentence still open |
 | 18 | 2026-11-19 | Three full demo runs in a row, screen recorded. Each run is 30 rounds of 3 sensors with greenhouse-1 too hot for the first 40 s | `.venv/bin/python simulator/simulator.py --count 30 --spike greenhouse-1 --spike-seconds 40` | All 3 runs: dashboard ALERT, then OK. 6 emails (alert and back to normal per run). Logs in `experiment/results/demo-run*.log` |
 | 19 | 2026-11-19 | Measured what each run used (Lambda REPORT lines, CloudWatch metrics) and priced it at us-east-2 list prices | `.venv/bin/python experiment/demo_cost.py --run N --start <ms> --end <ms>` | See Cost below. `experiment/results/demo_costs.csv` |
-| 20 | 2026-11-19 | Report: cost tables, abstract, new section 3.7 on the demo runs | `cd report && tectonic FarmPulse_Report.tex` | 23 pages. Billing figure is filled in Nov 20 by a one-time routine |
+| 20 | 2026-11-19 | Report: cost tables, abstract, new section 3.7 on the demo runs | `cd report && tectonic FarmPulse_Report.tex` | 23 pages. Billing figure added Nov 20 |
+| 21 | 2026-12-02 | Switched simulator, Lambdas, dashboard, template (`59–90 °F`), tests, and README from Celsius to Fahrenheit; redeployed stack | `ALERT_EMAIL=<gmail> infra/deploy.sh` | 8 of 8 unit tests pass; stack `UPDATE_COMPLETE` |
+| 22 | 2026-12-02 | Ran three full Fahrenheit demo runs (30 rounds, 40 s spike on `greenhouse-1`), re-ran the 6-run experiment with `p50`/`p95`/`p99`, and replaced all CLI screenshots with real macOS Terminal captures | `.venv/bin/python experiment/run_experiment.py && .venv/bin/python experiment/make_chart.py` | Updated `raw.csv`, `summary.csv`, `exp-chart.png`, and all report screenshots |
 
-## Results
+## Results (Dec 2, 2026)
 
-| Memory | Run | Readings | Cold starts | p50 (ms) | p95 (ms) |
-|---|---|---|---|---|---|
-| 128 MB | 1 | 500 | 10 | 108 | 146 |
-| 128 MB | 2 | 500 | 10 | 107 | 158 |
-| 128 MB | 3 | 500 | 10 | 105 | 145 |
-| 1024 MB | 1 | 500 | 7 | 74 | 113 |
-| 1024 MB | 2 | 500 | 6 | 75 | 114 |
-| 1024 MB | 3 | 500 | 7 | 78 | 119 |
-| **128 MB, all** | | 1500 | 30 | **107** | **156** |
-| **1024 MB, all** | | 1500 | 20 | **75** | **118** |
+| Memory | Run | Readings | Cold starts | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|---|---|
+| 128 MB | 1 | 500 | 10 | 118 | 188 | 1309 |
+| 128 MB | 2 | 500 | 10 | 117 | 184 | 1321 |
+| 128 MB | 3 | 500 | 10 | 118 | 180 | 1309 |
+| 1024 MB | 1 | 500 | 8 | 78 | 131 | 784 |
+| 1024 MB | 2 | 500 | 6 | 80 | 137 | 710 |
+| 1024 MB | 3 | 500 | 6 | 81 | 132 | 721 |
+| **128 MB, all** | | 1500 | 30 | **118** | **184** | **1321** |
+| **1024 MB, all** | | 1500 | 20 | **80** | **134** | **744** |
 
-The hypothesis held. 1024 MB cut p50 by about 30 % and p95 by about 24 %. The function's own run time fell from about 72 ms to about 13 ms, and each call costs about 1.9 times as much compute (about 0.34 instead of 0.18 USD per million readings).
+The hypothesis held across all three percentiles. 1024 MB cut p50 by about 32 %, p95 by about 27 %, and p99 by about 44 %. The function's warm run time fell from about 62 ms to about 13 ms, and each call costs about twice as much compute (about 0.35 instead of 0.18 USD per million readings).
 
 ## Cost (list prices, before the free tier)
 
@@ -77,12 +79,11 @@ The hypothesis held. 1024 MB cut p50 by about 30 % and p95 by about 24 %. The fu
 
 Whole project through Nov 19 (testing, experiment, 3 demo runs, 4779 readings): about **0.0163 USD**. DynamoDB 0.0061, IoT Core 0.0048, Lambda 0.0022, IoT rule 0.0014, CloudWatch Logs 0.0014, SNS 0.0002, API Gateway 0.0002, S3 under 0.0001.
 
-Screen recordings: `~/OpenBot/Shared/Transfers/cs446-farmpulse/recordings/` (not in the repo, about 40 MB each).
+Screen recordings: stored in the shared Google Drive project folder (not in the repo, about 40 MB each).
 
 ## Still to do
 
-- Nov 20: billing screenshot and actual total (one-time routine).
-- After the demo on Dec 9 (reminder Dec 10, 9 AM): run `infra/teardown.sh` and take the teardown screenshot.
+- After the demo on Dec 9: run `infra/teardown.sh` and take the teardown screenshot.
 - Each of us adds what we reviewed or changed to the AI use disclosure.
 
 ## Links (while deployed)

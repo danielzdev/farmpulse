@@ -1,4 +1,4 @@
-"""Draw p50 and p95 per run and memory size from experiment/results/summary.csv."""
+"""Draw p50, p95, and p99 per run and memory size from experiment/results/summary.csv."""
 import csv
 from pathlib import Path
 
@@ -14,8 +14,8 @@ rows = [r for r in csv.DictReader(open(RESULTS / "summary.csv")) if r["run"] != 
 sizes = sorted({int(r["memoryMB"]) for r in rows})
 runs = sorted({int(r["run"]) for r in rows})
 
-fig, axes = plt.subplots(1, 2, figsize=(10, 4))
-for ax, metric in zip(axes, ["p50", "p95"]):
+fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+for ax, metric in zip(axes, ["p50", "p95", "p99"]):
     width = 0.8 / len(sizes)
     for i, mb in enumerate(sizes):
         values = [int(next(r[metric] for r in rows if int(r["memoryMB"]) == mb and int(r["run"]) == run)) for run in runs]
